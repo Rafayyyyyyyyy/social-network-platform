@@ -1,0 +1,186 @@
+// ==========================================================================
+// Prisma schema for the Social Network Platform
+// ==========================================================================
+// Design notes (why these choices over the obvious alternatives):
+//
+// 1. Friendship as its own table with a `status` enum, rather than an array
+//    field on User (e.g. `friendIds String[]`). Arrays look simpler but you
+//    can't efficiently query "who sent me a pending request", can't enforce
+//    referential integrity, and updating a friendship becomes a two-document
+//    write race condition. A join table with (requesterId, addresseeId,
+//    status) is the standard relational-modeling answer and is what's
+//    actually asked about in DB-design interviews.
+//
+// 2. A single row per friendship (not two rows, one per direction) plus a
+//    unique constraint on the unordered pair. This avoids the two rows
+//    drifting out of sync (e.g. one accepted, one still pending).
+//
+// 3. Notifications store a `type` enum + a generic `data` JSON field instead
+//    of a separate table per notification type (LikeNotification,
+//    CommentNotification, ...). One table stays queryable/sortable by
+//    `createdAt` for a single unified feed, which is what the UI needs.
+// ==========================================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum FriendshipStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  BLOCKED
+}
+
+enum ProfileVisibility {
+  PUBLIC
+  FRIENDS_ONLY
+  PRIVATE
+}
+
+enum NotificationType {
+  LIKE
+  COMMENT
+  FRIEND_REQUEST
+  FRIEND_ACCEPT
+  MENTION
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  username     String   @unique
+  passwordHash String
+  displayName  String
+  bio          String?
+  avatarUrl    String?
+  coverUrl     String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // 1:1 privacy settings, split out so User stays lean and settings can
+  // evolve independently without migrating the core identity table.
+  privacySettings PrivacySettings?
+
+  posts         Post[]
+  comments      Comment[]
+  likes         Like[]
+  notifications Notification[]        @relation("NotificationRecipient")
+  triggeredNotifications Notification[] @relation("NotificationActor")
+
+  sentFriendRequests     Friendship[] @relation("Requester")
+  receivedFriendRequests Friendship[] @relation("Addressee")
+
+  refreshTokens RefreshToken[]
+
+  @@index([username])
+  @@index([email])
+}
+
+model PrivacySettings {
+  id                    String            @id @default(uuid())
+  userId                String            @unique
+  user                  User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profileVisibility     ProfileVisibility @default(PUBLIC)
+  postsVisibility       ProfileVisibility @default(FRIENDS_ONLY)
+  friendListVisibility  ProfileVisibility @default(FRIENDS_ONLY)
+  allowFriendRequests   Boolean           @default(true)
+  showOnlineStatus      Boolean           @default(true)
+  updatedAt             DateTime          @updatedAt
+}
+
+model Friendship {
+  id          String           @id @default(uuid())
+  requesterId String
+  addresseeId String
+  status      FriendshipStatus @default(PENDING)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  requester User @relation("Requester", fields: [requesterId], references: [id], onDelete: Cascade)
+  addressee User @relation("Addressee", fields: [addresseeId], references: [id], onDelete: Cascade)
+
+  // Prevents duplicate friend-request rows between the same two users
+  // regardless of direction (enforced at the application layer by always
+  // storing the lexicographically-smaller id as requesterId... see
+  // services/friendship.service.ts for the normalization helper).
+  @@unique([requesterId, addresseeId])
+  @@index([addresseeId, status])
+  @@index([requesterId, status])
+}
+
+model Post {
+  id         String   @id @default(uuid())
+  authorId   String
+  content    String
+  mediaUrls  String[] // S3 URLs; empty array for text-only posts
+  visibility ProfileVisibility @default(FRIENDS_ONLY)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  author   User      @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  comments Comment[]
+  likes    Like[]
+
+  @@index([authorId, createdAt])
+}
+
+model Comment {
+  id        String   @id @default(uuid())
+  postId    String
+  authorId  String
+  content   String
+  createdAt DateTime @default(now())
+
+  post   Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  author User @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([postId, createdAt])
+}
+
+model Like {
+  id        String   @id @default(uuid())
+  postId    String
+  userId    String
+  createdAt DateTime @default(now())
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // A user can only like a given post once.
+  @@unique([postId, userId])
+  @@index([postId])
+}
+
+model Notification {
+  id          String           @id @default(uuid())
+  recipientId String
+  actorId     String
+  type        NotificationType
+  data        Json             // e.g. { postId, commentId } depending on type
+  read        Boolean          @default(false)
+  createdAt   DateTime         @default(now())
+
+  recipient User @relation("NotificationRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
+  actor     User @relation("NotificationActor", fields: [actorId], references: [id], onDelete: Cascade)
+
+  @@index([recipientId, read, createdAt])
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  revoked   Boolean  @default(false)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}

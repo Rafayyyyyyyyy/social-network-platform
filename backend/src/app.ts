@@ -11,6 +11,9 @@ import helmet from "helmet";
 import cookieParser from "cookie-parser";
 import rateLimit from "express-rate-limit";
 import { env } from "./config/env";
+import { authRouter } from "./routes/auth.routes";
+import { userRouter } from "./routes/user.routes";
+import { friendshipRouter } from "./routes/friendship.routes";
 
 export const app = express();
 
@@ -51,6 +54,9 @@ app.get("/health", (_req: Request, res: Response) => {
   res.json({ status: "ok", timestamp: new Date().toISOString() });
 });
 
+app.use("/api/auth", authRouter);
+app.use("/api/users", userRouter);
+app.use("/api/friends", friendshipRouter);
+
 // Future route mounts will go here, e.g.:
-// app.use("/api/auth", authRouter);
 // app.use("/api/posts", postsRouter);

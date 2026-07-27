@@ -10,6 +10,8 @@ import {
   getFeedHandler,
   getUserPostsHandler,
 } from "../controllers/post.controller";
+import { commentRouter, commentDeleteRouter } from "./comment.routes";
+import { likeRouter } from "./like.routes";
 
 export const postRouter = Router();
 
@@ -24,3 +26,11 @@ postRouter.post("/", requireAuth, validate(createPostSchema), createPostHandler)
 postRouter.get("/:postId", optionalAuth, getPostHandler);
 postRouter.patch("/:postId", requireAuth, validate(updatePostSchema), updatePostHandler);
 postRouter.delete("/:postId", requireAuth, deletePostHandler);
+
+// Nested resources: /api/posts/:postId/comments, /api/posts/:postId/like
+postRouter.use("/:postId/comments", commentRouter);
+postRouter.use("/:postId/like", likeRouter);
+
+// Comment deletion isn't nested under a post in its URL (the comment ID
+// is globally unique and sufficient) — mounted at the top level instead.
+postRouter.use("/comments", commentDeleteRouter);

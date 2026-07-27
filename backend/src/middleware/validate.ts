@@ -17,3 +17,20 @@ export function validate(schema: ZodSchema) {
     return next();
   };
 }
+
+// Same idea as validate(), but for req.query instead of req.body — Express
+// query params are always strings, so schemas using this should coerce
+// types (e.g. z.coerce.number()) as needed.
+export function validateQuery(schema: ZodSchema) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const result = schema.safeParse(req.query);
+    if (!result.success) {
+      return res.status(400).json({
+        error: "Invalid query parameters",
+        details: result.error.flatten().fieldErrors,
+      });
+    }
+    req.query = result.data as typeof req.query;
+    return next();
+  };
+}

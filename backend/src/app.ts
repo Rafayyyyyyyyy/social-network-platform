@@ -14,6 +14,7 @@ import { env } from "./config/env";
 import { authRouter } from "./routes/auth.routes";
 import { userRouter } from "./routes/user.routes";
 import { friendshipRouter } from "./routes/friendship.routes";
+import { postRouter } from "./routes/post.routes";
 
 export const app = express();
 
@@ -57,6 +58,7 @@ app.get("/health", (_req: Request, res: Response) => {
 app.use("/api/auth", authRouter);
 app.use("/api/users", userRouter);
 app.use("/api/friends", friendshipRouter);
+app.use("/api/posts", postRouter);
 
 // Future route mounts will go here, e.g.:
-// app.use("/api/posts", postsRouter);
+// app.use("/api/notifications", notificationsRouter);

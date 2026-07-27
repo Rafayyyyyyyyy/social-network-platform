@@ -1,5 +1,5 @@
 import { prisma } from "../config/prisma";
-import { areFriends } from "./friendship.service";
+import { resolveVisibility } from "../utils/visibility";
 
 export class UserError extends Error {
   constructor(message: string, public statusCode: number) {
@@ -22,21 +22,7 @@ interface PrivacyUpdateInput {
   showOnlineStatus?: boolean;
 }
 
-// The single source of truth for "can viewerId see this profile field".
-// Every place that returns profile data funnels through here so the
-// privacy rule only has to be correct in one place.
-async function resolveVisibility(
-  viewerId: string | null,
-  targetUserId: string,
-  visibility: "PUBLIC" | "FRIENDS_ONLY" | "PRIVATE"
-): Promise<boolean> {
-  if (viewerId === targetUserId) return true; // always see your own data
-  if (visibility === "PUBLIC") return true;
-  if (visibility === "PRIVATE") return false;
-  // FRIENDS_ONLY
-  if (!viewerId) return false;
-  return areFriends(viewerId, targetUserId);
-}
+// (resolveVisibility now lives in ../utils/visibility.ts, shared with posts)
 
 export async function getProfileByUsername(viewerId: string | null, username: string) {
   const user = await prisma.user.findUnique({

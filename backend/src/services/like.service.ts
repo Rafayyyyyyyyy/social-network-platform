@@ -1,5 +1,6 @@
 import { prisma } from "../config/prisma";
 import { getPostById } from "./post.service";
+import { emitToUser, emitToPostRoom } from "../sockets/emit";
 
 export class LikeError extends Error {
   constructor(message: string, public statusCode: number) {
@@ -42,11 +43,16 @@ export async function likePost(userId: string, postId: string) {
         data: { postId },
       },
     });
+
+    emitToUser(post.authorId, "notification:new", { type: "LIKE", postId });
   }
+
+  emitToPostRoom(postId, "like:new", { postId, userId });
 }
 
 export async function unlikePost(userId: string, postId: string) {
   await prisma.like.deleteMany({ where: { postId, userId } });
+  emitToPostRoom(postId, "like:removed", { postId, userId });
 }
 
 export async function getLikers(viewerId: string | null, postId: string) {

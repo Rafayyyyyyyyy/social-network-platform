@@ -1,4 +1,5 @@
 import { prisma } from "../config/prisma";
+import { emitToUser } from "../sockets/emit";
 
 export class FriendshipError extends Error {
   constructor(message: string, public statusCode: number) {
@@ -75,6 +76,11 @@ export async function sendFriendRequest(requesterId: string, addresseeUsername: 
     },
   });
 
+  emitToUser(addressee.id, "notification:new", {
+    type: "FRIEND_REQUEST",
+    friendshipId: friendship.id,
+  });
+
   return friendship;
 }
 
@@ -111,6 +117,11 @@ export async function respondToFriendRequest(
         type: "FRIEND_ACCEPT",
         data: { friendshipId: friendship.id },
       },
+    });
+
+    emitToUser(friendship.requesterId, "notification:new", {
+      type: "FRIEND_ACCEPT",
+      friendshipId: friendship.id,
     });
   }
 

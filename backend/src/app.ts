@@ -15,6 +15,7 @@ import { authRouter } from "./routes/auth.routes";
 import { userRouter } from "./routes/user.routes";
 import { friendshipRouter } from "./routes/friendship.routes";
 import { postRouter } from "./routes/post.routes";
+import { notificationRouter } from "./routes/notification.routes";
 
 export const app = express();
 
@@ -59,6 +60,4 @@ app.use("/api/auth", authRouter);
 app.use("/api/users", userRouter);
 app.use("/api/friends", friendshipRouter);
 app.use("/api/posts", postRouter);
-
-// Future route mounts will go here, e.g.:
-// app.use("/api/notifications", notificationsRouter);
+app.use("/api/notifications", notificationRouter);

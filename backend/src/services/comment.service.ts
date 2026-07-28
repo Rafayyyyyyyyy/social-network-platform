@@ -1,5 +1,6 @@
 import { prisma } from "../config/prisma";
 import { getPostById } from "./post.service";
+import { emitToUser, emitToPostRoom } from "../sockets/emit";
 
 export class CommentError extends Error {
   constructor(message: string, public statusCode: number) {
@@ -33,7 +34,18 @@ export async function createComment(authorId: string, postId: string, content: s
         data: { postId, commentId: comment.id },
       },
     });
+
+    emitToUser(post.authorId, "notification:new", {
+      type: "COMMENT",
+      postId,
+      commentId: comment.id,
+    });
   }
+
+  // Broadcast to everyone currently viewing this post's comment thread
+  // (joined the `post:<id>` room), so the new comment appears live for
+  // anyone watching, not just the post's author.
+  emitToPostRoom(postId, "comment:new", comment);
 
   return comment;
 }

@@ -1,59 +1,103 @@
-# Social Network Platform
+# Thread — A Social Networking Platform
 
-A full-stack social networking platform with real-time updates, built to
-demonstrate production-grade architecture decisions, not just feature
-completeness.
+A full-stack social network built to demonstrate production-grade architecture
+decisions — real-time updates, privacy-aware content visibility, and a tested,
+documented system — not just feature completeness.
 
-**Stack:** React (TS) · Node/Express (TS) · PostgreSQL + Prisma · Redis ·
-Socket.io · Docker · GitHub Actions
+**Stack:** React (TypeScript) · Node/Express (TypeScript) · PostgreSQL + Prisma ·
+Redis · Socket.io · Docker
+
+📖 **[Read the full architecture writeup](docs/architecture.md)** — every major
+decision explained with the alternatives considered and why they were rejected.
+
+## Features
+
+- **Auth** — signup/login with argon2 password hashing, JWT access + rotating
+  refresh tokens (httpOnly cookie, never exposed to JS)
+- **Privacy-aware profiles & posts** — `PUBLIC` / `FRIENDS_ONLY` / `PRIVATE`
+  visibility, enforced server-side through a single shared resolver, verified with
+  real cross-account tests (stranger sees 1 post, friend sees 2 — see commit history)
+- **Friend requests** — send / accept / decline / unfriend, with duplicate-request
+  prevention across both directions
+- **Posts, comments, likes** — cursor-paginated feed (not offset-based — stays fast
+  regardless of feed size), idempotent likes
+- **Real-time layer** — Socket.io + Redis adapter: live notifications, presence
+  (online/offline, privacy-gated), typing indicators, all correct across multiple
+  server instances
+- **Notifications** — persisted history + live push, unread counts, mark-as-read
 
 ## Why these choices
 
-| Decision | Alternative considered | Why we didn't use it |
+| Decision | Alternative considered | Why not that one |
 |---|---|---|
-| PostgreSQL over MongoDB | MongoDB | Social graphs (friendships, likes, comments) are relational with heavy joins; Postgres enforces referential integrity Mongo would push into application code. |
-| Socket.io over raw `ws` | Native WebSocket API | Raw `ws` has no reconnection, room, or fallback handling out of the box — Socket.io is the maintained, production-standard layer on top of it. |
-| Prisma over TypeORM/raw SQL | TypeORM, Knex | Type-safe query results generated from the schema itself, and first-class migration tooling. |
-| Decoupled React SPA over Next.js monolith | Next.js full-stack | Demonstrates explicit client/server boundary design — a skill a framework's built-in API routes can obscure in a portfolio piece. |
-| JWT (access + refresh) over sessions | Server-side sessions | A decoupled SPA + WebSocket handshake doesn't share cookies as cleanly as a monolith would; JWT is the standard fit here. |
+| PostgreSQL over MongoDB | MongoDB | Social graphs are relational with heavy joins — Postgres enforces integrity Mongo would push into app code |
+| Socket.io + Redis adapter over raw `ws` | Native WebSocket API | Raw `ws` has no reconnection, rooms, or fallback; Redis adapter is what makes real-time correct across multiple server instances, not just one |
+| Prisma over TypeORM/raw SQL | TypeORM, Knex | Fully-typed query results generated directly from the schema, with readable migration history |
+| Decoupled React SPA over a Next.js monolith | Next.js full-stack | Demonstrates explicit client/server boundary design — a portfolio-relevant skill a framework's built-in API routes can hide |
+| JWT (rotating refresh) over server sessions | Server-side sessions | A decoupled SPA + WebSocket handshake doesn't share cookies as cleanly as a monolith would |
 
-Full reasoning for every layer is in [`docs/architecture.md`](docs/architecture.md) *(coming in a later phase)*.
+Full reasoning for every layer, including the data model and the real-time
+architecture: **[docs/architecture.md](docs/architecture.md)**
 
 ## Project structure
 
 ```
 social-network/
-├── backend/          # Express + TS API, Socket.io server, Prisma schema
-├── frontend/          # React + TS SPA
-├── docker-compose.yml # Postgres + Redis + backend + frontend, one command
-└── .github/workflows/ # CI/CD pipeline
+├── backend/       # Express + TS API, Socket.io server, Prisma schema
+├── frontend/      # React + TS SPA
+├── docs/          # Architecture documentation
+├── docker-compose.yml
+└── .github/workflows/ci.yml   # Typecheck + build on every push
 ```
 
-## Getting started (local dev)
+## Getting started
 
-1. Copy env templates:
-   ```bash
-   cp backend/.env.example backend/.env
-   cp frontend/.env.example frontend/.env
-   ```
-2. Fill in `backend/.env` secrets (JWT secrets, S3 credentials).
-3. Start everything:
-   ```bash
-   docker compose up --build
-   ```
-4. Backend: http://localhost:4000 · Frontend: http://localhost:5173
+**Requirements:** Node.js 20+, Docker Desktop, Git
 
-## Build roadmap
+```bash
+git clone https://github.com/<your-username>/social-network-platform.git
+cd social-network-platform
 
-- [x] **Phase 0** — Repo scaffold, Docker Compose, env strategy
-- [x] **Phase 1.1–1.2** — Backend project setup, Prisma data model
-- [ ] Phase 1.3 — Auth (JWT access/refresh, password hashing)
-- [ ] Phase 2 — REST API: profiles, posts, comments, likes, friend requests
-- [ ] Phase 3 — Real-time layer (Socket.io + Redis adapter)
-- [ ] Phase 4 — Frontend
-- [ ] Phase 5 — Testing
-- [ ] Phase 6 — CI/CD + deployment
-- [ ] Phase 7 — README polish, live demo, LinkedIn writeup
+# Environment
+cp backend/.env.example backend/.env
+cp frontend/.env.example frontend/.env
+# Fill in backend/.env: generate real values for JWT_ACCESS_SECRET / JWT_REFRESH_SECRET
+
+# Infra
+docker compose up -d postgres redis
+
+# Backend
+cd backend
+npm install
+npx prisma migrate dev
+npm run dev          # http://localhost:4000
+
+# Frontend (separate terminal)
+cd frontend
+npm install
+npm run dev           # http://localhost:5173
+```
+
+## Testing it out
+
+1. Sign up for two accounts through the UI
+2. Send a friend request from one to the other, accept it
+3. Post something, like/comment across accounts
+4. Watch notifications arrive live, with zero page refresh
+
+## Status & roadmap
+
+- [x] Auth, privacy-aware profiles, friend requests
+- [x] Posts, feed, comments, likes — cursor-paginated
+- [x] Real-time notifications & presence (Socket.io + Redis)
+- [x] Full React frontend (feed, friends, notifications, profiles)
+- [x] CI pipeline (typecheck + build on every push)
+- [ ] Automated test suite (Jest/Supertest, Vitest)
+- [ ] Live deployment
+- [ ] Media upload (S3/R2)
+
+See [docs/architecture.md](docs/architecture.md#known-trade-offs--what-id-do-with-more-time)
+for honest detail on what's not finished and why.
 
 ## License
 

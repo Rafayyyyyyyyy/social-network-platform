@@ -3,6 +3,7 @@ import { getFeed } from "../lib/postsApi";
 import type { Post } from "../lib/types";
 import PostComposer from "../components/PostComposer";
 import PostCard from "../components/PostCard";
+import { SkeletonFeed } from "../components/Skeleton";
 
 export default function Feed() {
   const [posts, setPosts] = useState<Post[]>([]);
@@ -44,9 +45,9 @@ export default function Feed() {
       <PostComposer onPostCreated={handlePostCreated} />
 
       {isLoading ? (
-        <p className="px-6 py-8 text-text-muted text-sm">Loading your feed…</p>
+        <SkeletonFeed />
       ) : posts.length === 0 ? (
-        <div className="px-6 py-16 text-center">
+        <div className="px-6 py-16 text-center animate-fade-in">
           <p className="font-display text-lg text-text-primary mb-1">Nothing here yet</p>
           <p className="text-text-muted text-sm">
             Posts from you and your friends will show up here as soon as someone starts a thread.
@@ -54,8 +55,14 @@ export default function Feed() {
         </div>
       ) : (
         <>
-          {posts.map((post) => (
-            <PostCard key={post.id} post={post} />
+          {posts.map((post, i) => (
+            <div
+              key={post.id}
+              className="animate-fade-in [animation-fill-mode:backwards]"
+              style={{ animationDelay: `${Math.min(i, 6) * 40}ms` }}
+            >
+              <PostCard post={post} />
+            </div>
           ))}
           {nextCursor && (
             <div className="px-6 py-6 text-center">

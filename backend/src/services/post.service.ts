@@ -27,11 +27,33 @@ const postAuthorSelect = {
   avatarUrl: true,
 } as const;
 
+// Attaches a per-viewer `likedByMe` flag to a batch of posts in a single
+// extra query, rather than N+1 queries (one per post) or trusting the
+// client to track like state itself across page reloads.
+async function attachLikedByMe<T extends { id: string }>(
+  posts: T[],
+  viewerId: string | null
+): Promise<(T & { likedByMe: boolean })[]> {
+  if (!viewerId || posts.length === 0) {
+    return posts.map((p) => ({ ...p, likedByMe: false }));
+  }
+
+  const likes = await prisma.like.findMany({
+    where: { userId: viewerId, postId: { in: posts.map((p) => p.id) } },
+    select: { postId: true },
+  });
+  const likedIds = new Set(likes.map((l) => l.postId));
+
+  return posts.map((p) => ({ ...p, likedByMe: likedIds.has(p.id) }));
+}
+
 export async function createPost(authorId: string, input: CreatePostInput) {
-  return prisma.post.create({
+  const post = await prisma.post.create({
     data: { authorId, ...input },
     include: { author: { select: postAuthorSelect }, _count: { select: { likes: true, comments: true } } },
   });
+  // A post you just created can't already be liked by you.
+  return { ...post, likedByMe: false };
 }
 
 export async function getPostById(viewerId: string | null, postId: string) {
@@ -52,7 +74,8 @@ export async function getPostById(viewerId: string | null, postId: string) {
     throw new PostError("Post not found", 404);
   }
 
-  return post;
+  const [withLike] = await attachLikedByMe([post], viewerId);
+  return withLike;
 }
 
 export async function updatePost(userId: string, postId: string, input: UpdatePostInput) {
@@ -64,11 +87,13 @@ export async function updatePost(userId: string, postId: string, input: UpdatePo
     throw new PostError("You can only edit your own posts", 403);
   }
 
-  return prisma.post.update({
+  const updated = await prisma.post.update({
     where: { id: postId },
     data: input,
     include: { author: { select: postAuthorSelect }, _count: { select: { likes: true, comments: true } } },
   });
+  const [withLike] = await attachLikedByMe([updated], userId);
+  return withLike;
 }
 
 export async function deletePost(userId: string, postId: string) {
@@ -119,7 +144,7 @@ export async function getFeed(
   const items = hasMore ? posts.slice(0, limit) : posts;
   const nextCursor = hasMore ? items[items.length - 1].id : null;
 
-  return { items, nextCursor };
+  return { items: await attachLikedByMe(items, viewerId), nextCursor };
 }
 
 export async function getUserPosts(
@@ -156,5 +181,5 @@ export async function getUserPosts(
   const items = hasMore ? posts.slice(0, limit) : posts;
   const nextCursor = hasMore ? items[items.length - 1].id : null;
 
-  return { items, nextCursor };
+  return { items: await attachLikedByMe(items, viewerId), nextCursor };
 }

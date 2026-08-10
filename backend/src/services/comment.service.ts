@@ -26,20 +26,17 @@ export async function createComment(authorId: string, postId: string, content: s
   });
 
   if (post.authorId !== authorId) {
-    await prisma.notification.create({
+    const notification = await prisma.notification.create({
       data: {
         recipientId: post.authorId,
         actorId: authorId,
         type: "COMMENT",
         data: { postId, commentId: comment.id },
       },
+      include: { actor: { select: { id: true, username: true, displayName: true, avatarUrl: true } } },
     });
 
-    emitToUser(post.authorId, "notification:new", {
-      type: "COMMENT",
-      postId,
-      commentId: comment.id,
-    });
+    emitToUser(post.authorId, "notification:new", notification);
   }
 
   // Broadcast to everyone currently viewing this post's comment thread

@@ -35,16 +35,17 @@ export async function likePost(userId: string, postId: string) {
   }
 
   if (post.authorId !== userId) {
-    await prisma.notification.create({
+    const notification = await prisma.notification.create({
       data: {
         recipientId: post.authorId,
         actorId: userId,
         type: "LIKE",
         data: { postId },
       },
+      include: { actor: { select: { id: true, username: true, displayName: true, avatarUrl: true } } },
     });
 
-    emitToUser(post.authorId, "notification:new", { type: "LIKE", postId });
+    emitToUser(post.authorId, "notification:new", notification);
   }
 
   emitToPostRoom(postId, "like:new", { postId, userId });

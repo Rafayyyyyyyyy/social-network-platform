@@ -8,11 +8,21 @@ import {
   type FriendRequest,
 } from "../lib/friendsApi";
 import type { PostAuthor } from "../lib/types";
+import { getSocket } from "../lib/socket";
+import { SkeletonList } from "../components/Skeleton";
 
-function Avatar({ name }: { name: string }) {
+function Avatar({ name, isOnline }: { name: string; isOnline?: boolean }) {
   return (
-    <div className="w-9 h-9 rounded-full bg-surface-alt flex items-center justify-center font-display text-accent text-sm shrink-0">
-      {name.charAt(0).toUpperCase()}
+    <div className="relative shrink-0">
+      <div className="w-9 h-9 rounded-full bg-surface-alt flex items-center justify-center font-display text-accent text-sm">
+        {name.charAt(0).toUpperCase()}
+      </div>
+      {isOnline && (
+        <span
+          title="Online"
+          className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-success border-2 border-surface"
+        />
+      )}
     </div>
   );
 }
@@ -35,6 +45,21 @@ export default function Friends() {
 
   useEffect(() => {
     refresh().finally(() => setIsLoading(false));
+
+    const socket = getSocket();
+    if (!socket) return;
+
+    // Presence updates arrive per-friend as they connect/disconnect —
+    // patch just that one entry rather than re-fetching the whole list.
+    const handlePresence = (payload: { userId: string; status: "online" | "offline" }) => {
+      setFriends((prev) =>
+        prev.map((f) => (f.id === payload.userId ? { ...f, isOnline: payload.status === "online" } : f))
+      );
+    };
+    socket.on("presence:update", handlePresence);
+    return () => {
+      socket.off("presence:update", handlePresence);
+    };
   }, []);
 
   async function handleSend(e: FormEvent) {
@@ -92,7 +117,7 @@ export default function Friends() {
       </form>
 
       {isLoading ? (
-        <p className="px-6 py-8 text-text-muted text-sm">Loading…</p>
+        <SkeletonList rows={5} />
       ) : (
         <>
           {incoming.length > 0 && (
@@ -158,12 +183,15 @@ export default function Friends() {
             ) : (
               <ul className="space-y-3">
                 {friends.map((friend) => (
-                  <li key={friend.id}>
+                  <li key={friend.id} className="animate-fade-in [animation-fill-mode:backwards]">
                     <Link to={`/profile/${friend.username}`} className="flex items-center gap-3 hover:opacity-80 transition-opacity">
-                      <Avatar name={friend.displayName} />
+                      <Avatar name={friend.displayName} isOnline={friend.isOnline} />
                       <div className="min-w-0">
                         <p className="text-sm text-text-primary truncate">{friend.displayName}</p>
-                        <p className="text-xs text-text-muted truncate">@{friend.username}</p>
+                        <p className="text-xs text-text-muted truncate">
+                          @{friend.username}
+                          {friend.isOnline && <span className="text-success ml-1.5">· online</span>}
+                        </p>
                       </div>
                     </Link>
                   </li>

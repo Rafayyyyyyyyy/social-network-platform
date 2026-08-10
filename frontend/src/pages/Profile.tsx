@@ -6,6 +6,7 @@ import { getUserPosts } from "../lib/postsApi";
 import { sendFriendRequest } from "../lib/friendsApi";
 import type { Post } from "../lib/types";
 import PostCard from "../components/PostCard";
+import { SkeletonFeed } from "../components/Skeleton";
 
 export default function ProfilePage() {
   const { username } = useParams<{ username: string }>();
@@ -43,7 +44,18 @@ export default function ProfilePage() {
   }
 
   if (isLoading) {
-    return <p className="max-w-2xl mx-auto px-6 py-8 text-text-muted text-sm">Loading profile…</p>;
+    return (
+      <div className="max-w-2xl mx-auto">
+        <div className="px-6 py-8 border-b border-surface-alt flex items-center gap-4 animate-pulse">
+          <div className="w-16 h-16 rounded-full bg-surface-alt shrink-0" />
+          <div className="space-y-2">
+            <div className="h-4 w-32 rounded bg-surface-alt" />
+            <div className="h-3 w-20 rounded bg-surface-alt" />
+          </div>
+        </div>
+        <SkeletonFeed />
+      </div>
+    );
   }
 
   if (!profile) {

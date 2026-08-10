@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import type { Post } from "../lib/types";
 import { likePost, unlikePost } from "../lib/postsApi";
+import CommentThread from "./CommentThread";
 
 function timeAgo(iso: string): string {
   const seconds = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
@@ -15,13 +16,20 @@ function timeAgo(iso: string): string {
 }
 
 export default function PostCard({ post }: { post: Post }) {
-  const [liked, setLiked] = useState(false);
+  const [liked, setLiked] = useState(post.likedByMe);
   const [likeCount, setLikeCount] = useState(post._count.likes);
+  const [justLiked, setJustLiked] = useState(false);
+  const [commentCount, setCommentCount] = useState(post._count.comments);
+  const [showComments, setShowComments] = useState(false);
 
   async function toggleLike() {
     const wasLiked = liked;
     setLiked(!wasLiked);
     setLikeCount((c) => (wasLiked ? c - 1 : c + 1));
+    if (!wasLiked) {
+      setJustLiked(true);
+      setTimeout(() => setJustLiked(false), 300);
+    }
     try {
       if (wasLiked) {
         await unlikePost(post.id);
@@ -35,8 +43,12 @@ export default function PostCard({ post }: { post: Post }) {
     }
   }
 
+  function toggleComments() {
+    setShowComments((s) => !s);
+  }
+
   return (
-    <article className="flex gap-3 px-6 py-5 border-b border-surface-alt">
+    <article className="flex gap-3 px-6 py-5 border-b border-surface-alt transition-colors hover:bg-surface/40">
       <div className="flex flex-col items-center shrink-0">
         <Link to={`/profile/${post.author.username}`} className="w-10 h-10 rounded-full bg-surface-alt flex items-center justify-center font-display text-accent hover:opacity-80 transition-opacity">
           {post.author.displayName.charAt(0).toUpperCase()}
@@ -66,14 +78,25 @@ export default function PostCard({ post }: { post: Post }) {
               liked ? "text-accent" : "hover:text-accent"
             }`}
           >
-            <span aria-hidden>{liked ? "♥" : "♡"}</span>
-            <span className="font-mono text-xs">{likeCount}</span>
+            <span aria-hidden className={`inline-block ${justLiked ? "animate-heart-pop" : ""}`}>
+              {liked ? "♥" : "♡"}
+            </span>
+            <span className="font-mono text-xs tabular-nums">{likeCount}</span>
           </button>
-          <span className="flex items-center gap-1.5">
+          <button
+            onClick={toggleComments}
+            className={`flex items-center gap-1.5 transition-colors ${
+              showComments ? "text-accent" : "hover:text-accent"
+            }`}
+          >
             <span aria-hidden>◈</span>
-            <span className="font-mono text-xs">{post._count.comments}</span>
-          </span>
+            <span className="font-mono text-xs tabular-nums">{commentCount}</span>
+          </button>
         </div>
+
+        {showComments && (
+          <CommentThread postId={post.id} onCommentAdded={() => setCommentCount((c) => c + 1)} />
+        )}
       </div>
     </article>
   );

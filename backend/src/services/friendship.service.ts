@@ -67,19 +67,17 @@ export async function sendFriendRequest(requesterId: string, addresseeUsername: 
     data: { requesterId, addresseeId: addressee.id, status: "PENDING" },
   });
 
-  await prisma.notification.create({
+  const notification = await prisma.notification.create({
     data: {
       recipientId: addressee.id,
       actorId: requesterId,
       type: "FRIEND_REQUEST",
       data: { friendshipId: friendship.id },
     },
+    include: { actor: { select: { id: true, username: true, displayName: true, avatarUrl: true } } },
   });
 
-  emitToUser(addressee.id, "notification:new", {
-    type: "FRIEND_REQUEST",
-    friendshipId: friendship.id,
-  });
+  emitToUser(addressee.id, "notification:new", notification);
 
   return friendship;
 }
@@ -110,19 +108,17 @@ export async function respondToFriendRequest(
   });
 
   if (action === "ACCEPT") {
-    await prisma.notification.create({
+    const notification = await prisma.notification.create({
       data: {
         recipientId: friendship.requesterId,
         actorId: userId,
         type: "FRIEND_ACCEPT",
         data: { friendshipId: friendship.id },
       },
+      include: { actor: { select: { id: true, username: true, displayName: true, avatarUrl: true } } },
     });
 
-    emitToUser(friendship.requesterId, "notification:new", {
-      type: "FRIEND_ACCEPT",
-      friendshipId: friendship.id,
-    });
+    emitToUser(friendship.requesterId, "notification:new", notification);
   }
 
   return updated;

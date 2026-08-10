@@ -7,6 +7,7 @@ import {
   listPendingRequests,
   FriendshipError,
 } from "../services/friendship.service";
+import { isOnline } from "../services/presence.service";
 
 export async function sendFriendRequestHandler(req: Request, res: Response) {
   try {
@@ -54,7 +55,13 @@ export async function unfriendHandler(req: Request, res: Response) {
 export async function listFriendsHandler(req: Request, res: Response) {
   try {
     const friends = await listFriends(req.user!.id);
-    return res.json(friends);
+    // Presence is attached here rather than in the service layer to avoid
+    // a circular import (presence.service already imports listFriends from
+    // friendship.service to know who to broadcast status changes to).
+    const withPresence = await Promise.all(
+      friends.map(async (f: (typeof friends)[number]) => ({ ...f, isOnline: await isOnline(f.id) }))
+    );
+    return res.json(withPresence);
   } catch (err) {
     console.error("List friends error:", err);
     return res.status(500).json({ error: "Internal server error" });

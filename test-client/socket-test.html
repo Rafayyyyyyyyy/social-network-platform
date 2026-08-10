@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Socket.io Test Client</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.5/socket.io.min.js"></script>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 700px; margin: 30px auto; padding: 0 16px; }
+  input, button { font-size: 14px; padding: 6px 10px; margin: 4px 4px 4px 0; }
+  input[type="text"] { width: 400px; }
+  #log { background: #111; color: #0f0; padding: 12px; height: 350px; overflow-y: auto; font-family: monospace; font-size: 13px; white-space: pre-wrap; }
+  .row { margin-bottom: 10px; }
+  #status { font-weight: bold; }
+</style>
+</head>
+<body>
+  <h2>Socket.io Test Client</h2>
+
+  <div class="row">
+    <label>Access token:</label><br/>
+    <input type="text" id="token" placeholder="Paste accessToken here" />
+    <button onclick="connect()">Connect</button>
+  </div>
+
+  <div class="row">Status: <span id="status">disconnected</span></div>
+
+  <div class="row">
+    <label>Post ID:</label>
+    <input type="text" id="postId" style="width:300px" placeholder="Paste a post ID" />
+    <button onclick="joinPost()">Join post room</button>
+    <button onclick="leavePost()">Leave post room</button>
+    <button onclick="typingStart()">Start typing</button>
+    <button onclick="typingStop()">Stop typing</button>
+  </div>
+
+  <div id="log"></div>
+
+<script>
+  let socket = null;
+  const logEl = document.getElementById("log");
+
+  function log(msg) {
+    const time = new Date().toLocaleTimeString();
+    logEl.textContent += `[${time}] ${msg}\n`;
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+
+  function connect() {
+    const token = document.getElementById("token").value.trim();
+    if (!token) { alert("Paste an access token first"); return; }
+
+    if (socket) socket.disconnect();
+
+    socket = io("http://localhost:4000", { auth: { token } });
+
+    socket.on("connect", () => {
+      document.getElementById("status").textContent = "connected (" + socket.id + ")";
+      log("✅ connected");
+    });
+
+    socket.on("disconnect", () => {
+      document.getElementById("status").textContent = "disconnected";
+      log("❌ disconnected");
+    });
+
+    socket.on("connect_error", (err) => {
+      log("⚠️ connect_error: " + err.message);
+    });
+
+    // All the server-to-client events our backend emits
+    ["notification:new", "presence:update", "comment:new", "like:new", "like:removed", "typing:start", "typing:stop"]
+      .forEach((event) => {
+        socket.on(event, (payload) => {
+          log(`📨 ${event}: ${JSON.stringify(payload)}`);
+        });
+      });
+  }
+
+  function joinPost() {
+    const postId = document.getElementById("postId").value.trim();
+    if (!socket || !postId) return;
+    socket.emit("post:join", postId);
+    log("→ joined post room " + postId);
+  }
+
+  function leavePost() {
+    const postId = document.getElementById("postId").value.trim();
+    if (!socket || !postId) return;
+    socket.emit("post:leave", postId);
+    log("→ left post room " + postId);
+  }
+
+  function typingStart() {
+    const postId = document.getElementById("postId").value.trim();
+    if (!socket || !postId) return;
+    socket.emit("typing:start", postId);
+  }
+
+  function typingStop() {
+    const postId = document.getElementById("postId").value.trim();
+    if (!socket || !postId) return;
+    socket.emit("typing:stop", postId);
+  }
+</script>
+</body>
+</html>

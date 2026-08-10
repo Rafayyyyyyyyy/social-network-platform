@@ -5,23 +5,9 @@ import {
   markAllNotificationsRead,
   type Notification,
 } from "../lib/notificationsApi";
-
-function describe(n: Notification): string {
-  switch (n.type) {
-    case "LIKE":
-      return `${n.actor.displayName} liked your post`;
-    case "COMMENT":
-      return `${n.actor.displayName} commented on your post`;
-    case "FRIEND_REQUEST":
-      return `${n.actor.displayName} sent you a friend request`;
-    case "FRIEND_ACCEPT":
-      return `${n.actor.displayName} accepted your friend request`;
-    case "MENTION":
-      return `${n.actor.displayName} mentioned you`;
-    default:
-      return "New notification";
-  }
-}
+import { describeNotification } from "../lib/notificationText";
+import { SkeletonList } from "../components/Skeleton";
+import { getSocket } from "../lib/socket";
 
 function timeAgo(iso: string): string {
   const seconds = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
@@ -42,6 +28,20 @@ export default function Notifications() {
     getNotifications()
       .then((res) => setNotifications(res.items))
       .finally(() => setIsLoading(false));
+
+    const socket = getSocket();
+    if (!socket) return;
+
+    // The socket payload is now the full Notification row (see backend
+    // like/comment/friendship services), so it can be prepended directly
+    // without a refetch.
+    const handleNew = (n: Notification) => {
+      setNotifications((prev) => (prev.some((item) => item.id === n.id) ? prev : [n, ...prev]));
+    };
+    socket.on("notification:new", handleNew);
+    return () => {
+      socket.off("notification:new", handleNew);
+    };
   }, []);
 
   async function handleClick(n: Notification) {
@@ -72,9 +72,9 @@ export default function Notifications() {
       </header>
 
       {isLoading ? (
-        <p className="px-6 py-8 text-text-muted text-sm">Loading…</p>
+        <SkeletonList rows={5} />
       ) : notifications.length === 0 ? (
-        <div className="px-6 py-16 text-center">
+        <div className="px-6 py-16 text-center animate-fade-in">
           <p className="font-display text-lg text-text-primary mb-1">All quiet for now</p>
           <p className="text-text-muted text-sm">
             Likes, comments, and friend requests will show up here.
@@ -83,7 +83,7 @@ export default function Notifications() {
       ) : (
         <ul>
           {notifications.map((n) => (
-            <li key={n.id}>
+            <li key={n.id} className="animate-fade-in [animation-fill-mode:backwards]">
               <button
                 onClick={() => handleClick(n)}
                 className={`w-full text-left px-6 py-4 border-b border-surface-alt flex items-start gap-3 transition-colors ${
@@ -92,7 +92,7 @@ export default function Notifications() {
               >
                 {!n.read && <span className="w-2 h-2 rounded-full bg-accent mt-1.5 shrink-0" />}
                 <div className={n.read ? "pl-5" : ""}>
-                  <p className="text-sm text-text-primary">{describe(n)}</p>
+                  <p className="text-sm text-text-primary">{describeNotification(n)}</p>
                   <p className="text-xs text-text-muted font-mono mt-0.5">{timeAgo(n.createdAt)}</p>
                 </div>
               </button>
